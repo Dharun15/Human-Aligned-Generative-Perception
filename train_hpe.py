@@ -75,11 +75,10 @@ def train_hpe(args):
     print(f"Loaded {len(image_paths)} image paths")
     
     # Create datasets
-    transform = get_imagenet_transform(resize_size=224)
-    
-    train_dataset = TripletDataset(train_df, image_paths, args.image_root, transform)
-    val_dataset = TripletDataset(val_df, image_paths, args.image_root, transform)
-    
+    train_transform = get_imagenet_transform(resize_size=224, is_train=True)
+    val_transform = get_imagenet_transform(resize_size=224, is_train=False)
+    train_dataset = TripletDataset(train_df, image_paths, args.image_root, train_transform)
+    val_dataset = TripletDataset(val_df, image_paths, args.image_root, val_transform)
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, 
                               shuffle=True, num_workers=args.num_workers)
     val_loader = DataLoader(val_dataset, batch_size=args.batch_size, 
@@ -98,9 +97,23 @@ def train_hpe(args):
     
     # Learning rate scheduler
     scheduler = optim.lr_scheduler.ReduceLROnPlateau(
-        optimizer, mode='min', factor=0.5, patience=3, verbose=True
+        optimizer, mode='min', factor=0.5, patience=3
     )
-    
+    # === START Resume/Transfer Learning Logic ===
+    resume_path = os.path.join('results_fast', 'best_hpe_model.pth')
+
+    if os.path.exists(resume_path):
+        print(f"\n[INFO] RESUMING WEIGHTS from: {resume_path}")
+        try:
+            checkpoint = torch.load(resume_path, map_location=device)
+            model.load_state_dict(checkpoint['model_state_dict'])
+            # Note: We do NOT load the optimizer state, as we are intentionally resetting the learning rate (1e-5).
+        except Exception as e:
+            print(f"[ERROR] Could not load checkpoint state dict: {e}")
+            print("Starting model from scratch...")
+    # === END Resume/Transfer Learning Logic ===
+
+
     # Training loop
     best_val_loss = float('inf')
     train_losses = []

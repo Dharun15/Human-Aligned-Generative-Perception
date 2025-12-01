@@ -80,16 +80,22 @@ def load_image_by_id(image_id: int, image_paths: List[str], image_root: str, tra
     return img
 
 
-def get_imagenet_transform(resize_size: int = 224):
-    """
-    Get standard ImageNet normalization transform for pretrained models
-    """
-    return transforms.Compose([
-        transforms.Resize((resize_size, resize_size)),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=[0.485, 0.456, 0.406],
-                           std=[0.229, 0.224, 0.225])
-    ])
+def get_imagenet_transform(resize_size=224, is_train=False):
+    if is_train:
+        return transforms.Compose([
+            #transforms.RandomResizedCrop(resize_size, scale=(0.8, 1.0)),
+            transforms.RandomCrop(resize_size),
+            transforms.RandomHorizontalFlip(p=0.5),
+           # transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+        ])
+    else:
+        return transforms.Compose([
+            transforms.Resize((resize_size, resize_size)),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+        ])
 
 
 def compute_kendall_tau(predictions: np.ndarray, ground_truth: np.ndarray) -> float:
@@ -121,47 +127,39 @@ def compute_kendall_tau(predictions: np.ndarray, ground_truth: np.ndarray) -> fl
     
     return tau, accuracy
 
-
-def triplet_to_anchor_pos_neg(triplet_row: pd.Series) -> Tuple[int, int, int]:
+def triplet_to_anchor_pos_neg(triplet_row):
     """
-    Convert odd-one-out triplet to (anchor, positive, negative) format
-    
-    Args:
-        triplet_row: Row with columns image1, image2, image3, choice
-        
-    Returns:
-        (anchor_id, positive_id, negative_id)
-        
-    Logic:
-        - anchor = reference image (image1)
-        - positive = chosen as more similar
-        - negative = not chosen (the odd one out)
+    CORRECTED LOGIC: Convert odd-one-out triplet to (anchor, positive, negative).
+    THINGS Dataset: The 'choice' column indicates the ODD one out (Negative).
     """
     img1 = int(triplet_row['image1'])
     img2 = int(triplet_row['image2'])
     img3 = int(triplet_row['image3'])
     choice = int(triplet_row['choice'])
+
+    # Scenario: [Dog, Car, Wolf]
+    # Human says: "Car is odd." (Choice corresponds to Car)
     
-    # Reference is always image1
-    anchor = img1
-    
-    # Positive is the chosen similar image
-    # Negative is the odd one out
     if choice == 1:
-        # Image1 was chosen as odd one out
-        # This means image2 and image3 are similar
-        # Use image2 as anchor instead
+        # Image 1 is Odd (Negative). 
+        # Therefore, Image 2 and Image 3 are the similar pair.
         anchor = img2
         positive = img3
         negative = img1
+    
     elif choice == 2:
-        # Image2 chosen as more similar to image1
-        positive = img2
-        negative = img3
-    else:  # choice == 3
-        # Image3 chosen as more similar to image1
-        positive = img3
-        negative = img2
+        # Image 2 is Odd (Negative).
+        # Therefore, Image 1 and Image 3 are the similar pair.
+        anchor = img1
+        positive = img3  # <--- FIXED. 3 is the match.
+        negative = img2  # <--- FIXED. 2 is the odd one.
+        
+    else: # choice == 3
+        # Image 3 is Odd (Negative).
+        # Therefore, Image 1 and Image 2 are the similar pair.
+        anchor = img1
+        positive = img2  # <--- FIXED. 2 is the match.
+        negative = img3  # <--- FIXED. 3 is the odd one.
     
     return anchor, positive, negative
 

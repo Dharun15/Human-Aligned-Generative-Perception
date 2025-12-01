@@ -85,17 +85,22 @@ def evaluate_hpe(args):
                 emb2 = model(img2).squeeze()
                 emb3 = model(img3).squeeze()
                 
-                # Predict using HPE
-                if human_choice == 1:
-                    # Human said img1 is odd, compare img2 and img3
-                    d21 = model.compute_distance(emb2, emb1)
-                    d23 = model.compute_distance(emb2, emb3)
-                    hpe_pred = 1 if d23 < d21 else 2
-                else:
-                    # Normal case: img1 is reference, compare img2 and img3
-                    d12 = model.compute_distance(emb1, emb2)
-                    d13 = model.compute_distance(emb1, emb3)
-                    hpe_pred = 2 if d12 < d13 else 3
+                # --- CORRECTED EVALUATION LOGIC ---
+                # Calculate pairwise distances
+                d12 = model.compute_distance(emb1, emb2)
+                d13 = model.compute_distance(emb1, emb3)
+                d23 = model.compute_distance(emb2, emb3)
+                
+                # The "Odd One Out" should be far from the other two.
+                # Score = Sum of distances to the other two images.
+                score_1 = d12 + d13
+                score_2 = d12 + d23
+                score_3 = d13 + d23
+                
+                # Prediction is the one with the HIGHEST distance score
+                scores = [score_1, score_2, score_3]
+                hpe_pred = np.argmax(scores) + 1  # +1 because indices are 0,1,2 but choices are 1,2,3
+                # ----------------------------------
                 
                 predictions.append(hpe_pred)
                 ground_truth.append(human_choice)
